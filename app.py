@@ -1,4 +1,9 @@
 import streamlit as st
+st.set_page_config(
+    page_title="Forex Fundamental Analysis & Market Bias Calculator",
+    page_icon="📈",
+    layout="centered"
+)
 import os
 from google import genai
 
