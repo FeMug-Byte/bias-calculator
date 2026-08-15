@@ -7,15 +7,21 @@ st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide"
 st.title("📊 Forex Fundamental Bias Calculator")
 
 # ---------------------------------------------------------
-# Helper: Fetch Calendar Data via Finnhub API
+# Helper: Fetch Live Economic Calendar (No API Key Required)
 # ---------------------------------------------------------
 @st.cache_data(ttl=300)
-def fetch_finnhub_calendar(api_key):
-    url = f"https://finnhub.io/api/v1/calendar/economic?token={api_key}"
+def fetch_live_calendar():
+    """
+    Fetches economic calendar data from a free public endpoint.
+    """
+    url = "https://financialmodelingprep.com/api/v3/economic_calendar?apikey=demo"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
     try:
-        res = requests.get(url, timeout=10)
-        if res.status_code == 200:
-            return res.json().get("economicCalendar", [])
+        response = requests.get(url, headers=headers, timeout=8)
+        if response.status_code == 200:
+            return response.json()
     except Exception:
         pass
     return None
@@ -25,46 +31,44 @@ def fetch_finnhub_calendar(api_key):
 # ---------------------------------------------------------
 mode = st.radio(
     "Select Source Mode:",
-    ["⚡ Live API Feed (Finnhub)", "✍️ Manual Input"],
+    ["⚡ Live Data (Auto)", "✍️ Manual Input"],
     horizontal=True
 )
 
 actual_val, forecast_val, previous_val = None, None, None
 selected_currency = "USD"
 
-if mode == "⚡ Live API Feed (Finnhub)":
-    api_key = st.text_input("Enter your free Finnhub API Key:", type="password")
+if mode == "⚡ Live Data (Auto)":
+    events = fetch_live_calendar()
     
-    if api_key:
-        events = fetch_finnhub_calendar(api_key)
-        if events:
-            df = pd.DataFrame(events)
+    if events and isinstance(events, list):
+        df = pd.DataFrame(events)
+        
+        # Clean & standardize columns
+        if 'currency' in df.columns:
+            currencies = sorted(df['currency'].dropna().unique())
+            selected_currency = st.selectbox("Select Currency:", currencies)
+            currency_df = df[df['currency'] == selected_currency]
             
-            # Map currencies / countries
-            currencies = sorted(df['country'].dropna().unique()) if 'country' in df.columns else []
-            if currencies:
-                selected_currency = st.selectbox("Select Currency / Country Code:", currencies)
-                currency_df = df[df['country'] == selected_currency]
+            if not currency_df.empty:
+                event_list = currency_df['event'].dropna().unique().tolist()
+                selected_event = st.selectbox("Select Economic Event:", event_list)
                 
-                if not currency_df.empty:
-                    event_list = currency_df['event'].tolist()
-                    selected_event = st.selectbox("Select Economic Event:", event_list)
-                    
-                    event_row = currency_df[currency_df['event'] == selected_event].iloc[0]
-                    actual_val = event_row.get('actual')
-                    forecast_val = event_row.get('estimate')
-                    previous_val = event_row.get('prev')
-                    
-                    col1, col2, col3 = st.columns(3)
-                    col1.metric("Actual", str(actual_val) if actual_val is not None else "Pending")
-                    col2.metric("Forecast (Estimate)", str(forecast_val) if forecast_val is not None else "N/A")
-                    col3.metric("Previous", str(previous_val) if previous_val is not None else "N/A")
-                else:
-                    st.warning(f"No active events for {selected_currency} in current window.")
+                event_row = currency_df[currency_df['event'] == selected_event].iloc[0]
+                actual_val = event_row.get('actual')
+                forecast_val = event_row.get('estimate')
+                previous_val = event_row.get('previous')
+                
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Actual", str(actual_val) if actual_val is not None else "Pending")
+                col2.metric("Forecast (Estimate)", str(forecast_val) if forecast_val is not None else "N/A")
+                col3.metric("Previous", str(previous_val) if previous_val is not None else "N/A")
+            else:
+                st.warning(f"No upcoming/recent events found for {selected_currency}.")
         else:
-            st.error("Invalid API Key or unable to fetch calendar data.")
+            st.warning("Live feed structured data unavailable.")
     else:
-        st.info("Please enter your free Finnhub API key above, or switch to Manual Input.")
+        st.warning("⚠️ Live feed server is temporarily busy. Switch to **Manual Input** mode below to calculate bias.")
 
 else:
     st.info("Input custom economic numbers manually below (leave blank if unavailable):")
