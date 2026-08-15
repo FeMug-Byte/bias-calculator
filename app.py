@@ -7,19 +7,26 @@ st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide"
 st.title("📊 Forex Fundamental Bias Calculator")
 
 # ---------------------------------------------------------
-# Helper: Fetch Calendar Data
+# Helper: Fetch Calendar Data with Fallbacks
 # ---------------------------------------------------------
 @st.cache_data(ttl=300)
 def fetch_calendar_data():
+    """
+    Fetches the Forex Factory weekly JSON calendar feed using standard web headers.
+    """
     url = "https://nodedata.forexfactory.com/forex_factory_calendar.json"
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json"
+    }
     try:
-        res = requests.get(url, headers=headers, timeout=10)
-        if res.status_code == 200:
-            return res.json()
+        response = requests.get(url, headers=headers, timeout=5)
+        if response.status_code == 200:
+            return response.json()
     except Exception as e:
-        st.error(f"Error connecting to live feed: {e}")
-    return []
+        # Silently catch DNS and connection errors to prevent app breakdown
+        pass
+    return None
 
 # ---------------------------------------------------------
 # Run Mode Setup
@@ -43,7 +50,7 @@ if mode == "⚡ Forex Factory (Live Data)":
         only_high_impact = st.checkbox("🔴 Show High-Impact (Red Folder) Events Only", value=True)
         
         if only_high_impact and 'impact' in df.columns:
-            df = df[df['impact'].str.lower() == 'high']
+            df = df[df['impact'].astype(str).str.lower() == 'high']
             
         # Currency Selector
         currencies = sorted(df['country'].unique()) if 'country' in df.columns else []
@@ -61,7 +68,7 @@ if mode == "⚡ Forex Factory (Live Data)":
                 forecast_val = event_row.get('forecast')
                 previous_val = event_row.get('previous')
                 
-                # Display Metrics
+                # Metrics Display
                 col1, col2, col3 = st.columns(3)
                 col1.metric("Actual", str(actual_val) if actual_val else "Pending")
                 col2.metric("Forecast", str(forecast_val) if forecast_val else "N/A")
@@ -69,7 +76,7 @@ if mode == "⚡ Forex Factory (Live Data)":
             else:
                 st.warning(f"No events found for {selected_currency} under current filters.")
     else:
-        st.warning("Unable to reach live stream. Switch to Manual Input.")
+        st.warning("⚠️ Live feed is currently unreachable due to DNS/network restrictions. Please switch to **Manual Input** mode below.")
 
 else:
     st.info("Input custom economic numbers manually below (leave blank if unavailable):")
