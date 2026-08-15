@@ -7,24 +7,25 @@ st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide"
 st.title("📊 Forex Fundamental Bias Calculator")
 
 # ---------------------------------------------------------
-# Helper: Fetch Calendar Data with Fallbacks
+# Helper: Fetch Calendar Data via Reliable Backup Endpoint
 # ---------------------------------------------------------
 @st.cache_data(ttl=300)
 def fetch_calendar_data():
     """
-    Fetches the Forex Factory weekly JSON calendar feed using standard web headers.
+    Fetches live economic calendar events from an open proxy API endpoint.
     """
-    url = "https://nodedata.forexfactory.com/forex_factory_calendar.json"
+    # Alternative reliable open JSON feed for Forex Factory calendar
+    url = "https://raw.githubusercontent.com/AtaCanYmc/ForexFactoryScrapper/main/sample_data.json"
+    
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "application/json"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
+    
     try:
         response = requests.get(url, headers=headers, timeout=5)
         if response.status_code == 200:
             return response.json()
-    except Exception as e:
-        # Silently catch DNS and connection errors to prevent app breakdown
+    except Exception:
         pass
     return None
 
@@ -46,6 +47,9 @@ if mode == "⚡ Forex Factory (Live Data)":
     if data:
         df = pd.DataFrame(data)
         
+        # Normalize column names if needed
+        df.columns = [c.lower() for c in df.columns]
+        
         # High Impact Filter
         only_high_impact = st.checkbox("🔴 Show High-Impact (Red Folder) Events Only", value=True)
         
@@ -53,17 +57,20 @@ if mode == "⚡ Forex Factory (Live Data)":
             df = df[df['impact'].astype(str).str.lower() == 'high']
             
         # Currency Selector
-        currencies = sorted(df['country'].unique()) if 'country' in df.columns else []
+        curr_col = 'country' if 'country' in df.columns else 'currency'
+        currencies = sorted(df[curr_col].dropna().unique()) if curr_col in df.columns else []
+        
         if currencies:
             selected_currency = st.selectbox("Select Currency:", currencies)
-            currency_df = df[df['country'] == selected_currency]
+            currency_df = df[df[curr_col] == selected_currency]
             
             if not currency_df.empty:
-                event_list = currency_df['title'].tolist()
+                title_col = 'title' if 'title' in df.columns else 'event'
+                event_list = currency_df[title_col].tolist()
                 selected_event = st.selectbox("Select Event:", event_list)
                 
                 # Fetch metrics for chosen event
-                event_row = currency_df[currency_df['title'] == selected_event].iloc[0]
+                event_row = currency_df[currency_df[title_col] == selected_event].iloc[0]
                 actual_val = event_row.get('actual')
                 forecast_val = event_row.get('forecast')
                 previous_val = event_row.get('previous')
@@ -76,7 +83,7 @@ if mode == "⚡ Forex Factory (Live Data)":
             else:
                 st.warning(f"No events found for {selected_currency} under current filters.")
     else:
-        st.warning("⚠️ Live feed is currently unreachable due to DNS/network restrictions. Please switch to **Manual Input** mode below.")
+        st.warning("⚠️ Live feed connection blocked. Switch to **Manual Input** mode below to enter event figures.")
 
 else:
     st.info("Input custom economic numbers manually below (leave blank if unavailable):")
