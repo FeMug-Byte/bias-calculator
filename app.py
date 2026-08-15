@@ -1,28 +1,43 @@
 import streamlit as st
 import pandas as pd
 import requests
+import xml.etree.ElementTree as ET
 
 st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide")
 
 st.title("📊 Forex Fundamental Bias Calculator")
 
 # ---------------------------------------------------------
-# Helper: Fetch Live Economic Calendar (No API Key Required)
+# Helper: Fetch Calendar Data via Forex Factory XML Feed
 # ---------------------------------------------------------
 @st.cache_data(ttl=300)
-def fetch_live_calendar():
+def fetch_xml_calendar():
     """
-    Fetches economic calendar data from a free public endpoint.
+    Fetches and parses Forex Factory's official weekly XML feed.
     """
-    url = "https://financialmodelingprep.com/api/v3/economic_calendar?apikey=demo"
+    url = "https://www.forexfactory.com/ffcal_week_this.xml"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
+    
     try:
-        response = requests.get(url, headers=headers, timeout=8)
+        response = requests.get(url, headers=headers, timeout=10)
         if response.status_code == 200:
-            return response.json()
-    except Exception:
+            root = ET.fromstring(response.content)
+            events = []
+            for item in root.findall('event'):
+                events.append({
+                    'title': item.findtext('title', ''),
+                    'country': item.findtext('country', ''),
+                    'date': item.findtext('date', ''),
+                    'time': item.findtext('time', ''),
+                    'impact': item.findtext('impact', ''),
+                    'forecast': item.findtext('forecast', ''),
+                    'previous': item.findtext('previous', ''),
+                    'actual': item.findtext('actual', '')
+                })
+            return events
+    except Exception as e:
         pass
     return None
 
@@ -31,44 +46,49 @@ def fetch_live_calendar():
 # ---------------------------------------------------------
 mode = st.radio(
     "Select Source Mode:",
-    ["⚡ Live Data (Auto)", "✍️ Manual Input"],
+    ["⚡ Live Data (Auto - Forex Factory)", "✍️ Manual Input"],
     horizontal=True
 )
 
 actual_val, forecast_val, previous_val = None, None, None
 selected_currency = "USD"
 
-if mode == "⚡ Live Data (Auto)":
-    events = fetch_live_calendar()
+if mode == "⚡ Live Data (Auto - Forex Factory)":
+    events = fetch_xml_calendar()
     
-    if events and isinstance(events, list):
+    if events:
         df = pd.DataFrame(events)
         
-        # Clean & standardize columns
-        if 'currency' in df.columns:
-            currencies = sorted(df['currency'].dropna().unique())
+        # High Impact Filter
+        only_high_impact = st.checkbox("🔴 Show High-Impact (Red Folder) Events Only", value=True)
+        if only_high_impact and 'impact' in df.columns:
+            df = df[df['impact'].astype(str).str.lower() == 'high']
+            
+        # Currency Selector
+        currencies = sorted(df['country'].dropna().unique()) if 'country' in df.columns else []
+        if currencies:
             selected_currency = st.selectbox("Select Currency:", currencies)
-            currency_df = df[df['currency'] == selected_currency]
+            currency_df = df[df['country'] == selected_currency]
             
             if not currency_df.empty:
-                event_list = currency_df['event'].dropna().unique().tolist()
+                event_list = currency_df['title'].dropna().unique().tolist()
                 selected_event = st.selectbox("Select Economic Event:", event_list)
                 
-                event_row = currency_df[currency_df['event'] == selected_event].iloc[0]
+                event_row = currency_df[currency_df['title'] == selected_event].iloc[0]
                 actual_val = event_row.get('actual')
-                forecast_val = event_row.get('estimate')
+                forecast_val = event_row.get('forecast')
                 previous_val = event_row.get('previous')
                 
                 col1, col2, col3 = st.columns(3)
-                col1.metric("Actual", str(actual_val) if actual_val is not None else "Pending")
-                col2.metric("Forecast (Estimate)", str(forecast_val) if forecast_val is not None else "N/A")
-                col3.metric("Previous", str(previous_val) if previous_val is not None else "N/A")
+                col1.metric("Actual", str(actual_val) if actual_val else "Pending")
+                col2.metric("Forecast", str(forecast_val) if forecast_val else "N/A")
+                col3.metric("Previous", str(previous_val) if previous_val else "N/A")
             else:
-                st.warning(f"No upcoming/recent events found for {selected_currency}.")
+                st.warning(f"No high-impact events found for {selected_currency} this week.")
         else:
-            st.warning("Live feed structured data unavailable.")
+            st.warning("No currency data extracted from live feed.")
     else:
-        st.warning("⚠️ Live feed server is temporarily busy. Switch to **Manual Input** mode below to calculate bias.")
+        st.warning("⚠️ Could not reach Forex Factory XML feed. Please switch to **Manual Input** mode below.")
 
 else:
     st.info("Input custom economic numbers manually below (leave blank if unavailable):")
