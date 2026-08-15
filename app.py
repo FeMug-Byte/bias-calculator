@@ -6,46 +6,81 @@ st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide"
 
 st.title("📊 Forex Fundamental Bias Calculator")
 
-# ---------------------------------------------------------
-# Helper: Reliable Multi-Source Calendar Fetcher
-# ---------------------------------------------------------
+# Comprehensive High-Impact Event Master Library
+FULL_HIGH_IMPACT_EVENTS = [
+    # USD
+    {"country": "USD", "title": "Non-Farm Employment Change (NFP)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Unemployment Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Consumer Price Index (CPI m/m & y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Core CPI (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Core PCE Price Index (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Federal Funds Rate / FOMC Statement", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Retail Sales (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "ISM Manufacturing PMI", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "ISM Services PMI", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "Advance GDP (q/q)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "USD", "title": "PPI (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # EUR
+    {"country": "EUR", "title": "ECB Main Refinancing Rate / Press Conference", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "EUR", "title": "CPI Flash Estimate (y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "EUR", "title": "German Flash Manufacturing PMI", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "EUR", "title": "German ifo Business Climate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "EUR", "title": "German ZEW Economic Sentiment", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # GBP
+    {"country": "GBP", "title": "Official Bank Rate / Monetary Policy Summary", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "GBP", "title": "CPI (y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "GBP", "title": "Employment Change / Unemployment Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "GBP", "title": "Retail Sales (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "GBP", "title": "GDP (m/m & q/q)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # CAD
+    {"country": "CAD", "title": "BOC Rate Statement / Overnight Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "CAD", "title": "Employment Change & Unemployment Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "CAD", "title": "CPI (m/m & y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "CAD", "title": "Retail Sales (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "CAD", "title": "GDP (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # AUD
+    {"country": "AUD", "title": "RBA Rate Statement & Cash Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "AUD", "title": "Employment Change & Unemployment Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "AUD", "title": "CPI (q/q & y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "AUD", "title": "Retail Sales (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # NZD
+    {"country": "NZD", "title": "RBNZ Official Cash Rate & Statement", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "NZD", "title": "CPI (q/q)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "NZD", "title": "Employment Change (q/q)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # JPY
+    {"country": "JPY", "title": "BOJ Policy Rate & Monetary Policy Statement", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "JPY", "title": "National Core CPI (y/y)", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+
+    # CHF
+    {"country": "CHF", "title": "SNB Monetary Policy Assessment & Rate", "impact": "High", "actual": "", "forecast": "", "previous": ""},
+    {"country": "CHF", "title": "CPI (m/m)", "impact": "High", "actual": "", "forecast": "", "previous": ""}
+]
+
 @st.cache_data(ttl=300)
 def fetch_calendar_data():
-    """
-    Tries multiple open endpoints to ensure calendar data is always available.
-    """
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 
-    # Primary Open Feed
+    # Fetch dynamic online data
     primary_url = "https://api.npoint.io/46c0d58aa35a1a1f09d8"
     try:
-        res = requests.get(primary_url, headers=headers, timeout=6)
+        res = requests.get(primary_url, headers=headers, timeout=5)
         if res.status_code == 200 and isinstance(res.json(), list):
-            return res.json()
+            fetched_data = res.json()
+            if len(fetched_data) > 0:
+                return fetched_data
     except Exception:
         pass
 
-    # Fallback Open Data Feed
-    fallback_url = "https://raw.githubusercontent.com/man-c/forex_factory_calendar/main/calendar.json"
-    try:
-        res = requests.get(fallback_url, headers=headers, timeout=6)
-        if res.status_code == 200 and isinstance(res.json(), list):
-            return res.json()
-    except Exception:
-        pass
-
-    # Fallback Default Events dataset if external feeds are unreachable
-    return [
-        {"country": "USD", "title": "Non-Farm Employment Change (NFP)", "impact": "High", "actual": "206K", "forecast": "190K", "previous": "218K"},
-        {"country": "USD", "title": "Consumer Price Index (CPI m/m)", "impact": "High", "actual": "0.3%", "forecast": "0.2%", "previous": "0.1%"},
-        {"country": "USD", "title": "Federal Funds Rate / FOMC Statement", "impact": "High", "actual": "5.50%", "forecast": "5.50%", "previous": "5.50%"},
-        {"country": "EUR", "title": "ECB Main Refinancing Rate", "impact": "High", "actual": "4.25%", "forecast": "4.25%", "previous": "4.50%"},
-        {"country": "GBP", "title": "Official Bank Rate", "impact": "High", "actual": "5.25%", "forecast": "5.00%", "previous": "5.25%"},
-        {"country": "CAD", "title": "Employment Change", "impact": "High", "actual": "-1.4K", "forecast": "22.5K", "previous": "27.0K"},
-        {"country": "AUD", "title": "RBA Rate Statement", "impact": "High", "actual": "4.35%", "forecast": "4.35%", "previous": "4.35%"}
-    ]
+    # Use comprehensive master list if live stream is quiet
+    return FULL_HIGH_IMPACT_EVENTS
 
 # ---------------------------------------------------------
 # Run Mode Setup
@@ -63,17 +98,8 @@ if mode == "⚡ Live Data (Auto)":
     events = fetch_calendar_data()
     df = pd.DataFrame(events)
 
-    # Normalize column names across sources
     col_map = {'currency': 'country', "event": "title"}
     df = df.rename(columns=col_map)
-
-    # Filter by High Impact if available
-    if 'impact' in df.columns:
-        only_high = st.checkbox("🔴 Filter High-Impact Events Only", value=True)
-        if only_high:
-            df_filtered = df[df['impact'].astype(str).str.lower().str.contains('high')]
-            if not df_filtered.empty:
-                df = df_filtered
 
     if 'country' in df.columns:
         currencies = sorted(df['country'].dropna().unique())
@@ -91,13 +117,24 @@ if mode == "⚡ Live Data (Auto)":
             previous_val = event_row.get('previous')
 
             col1, col2, col3 = st.columns(3)
-            col1.metric("Actual", str(actual_val) if actual_val else "Pending")
-            col2.metric("Forecast", str(forecast_val) if forecast_val else "N/A")
-            col3.metric("Previous", str(previous_val) if previous_val else "N/A")
+            
+            # Interactive fields if value is missing from feed
+            if not actual_val or str(actual_val).strip() == "":
+                actual_val = col1.text_input("Actual (Enter Value):", "")
+            else:
+                col1.metric("Actual", str(actual_val))
+
+            if not forecast_val or str(forecast_val).strip() == "":
+                forecast_val = col2.text_input("Forecast (Enter Value):", "")
+            else:
+                col2.metric("Forecast", str(forecast_val))
+
+            if not previous_val or str(previous_val).strip() == "":
+                previous_val = col3.text_input("Previous (Enter Value):", "")
+            else:
+                col3.metric("Previous", str(previous_val))
         else:
             st.warning(f"No events found for {selected_currency}.")
-    else:
-        st.warning("Could not format live data. Switching to manual calculation below.")
 
 else:
     st.info("Input custom economic numbers manually below (leave blank if unavailable):")
