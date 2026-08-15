@@ -1,110 +1,134 @@
 import streamlit as st
-st.set_page_config(
-    page_title="Forex Fundamental Analysis & Market Bias Calculator",
-    page_icon="📈",
-    layout="centered"
+import pandas as pd
+import requests
+
+st.set_page_config(page_title="Forex Fundamental Bias Calculator", layout="wide")
+
+st.title("📊 Forex Fundamental Bias Calculator")
+
+# ---------------------------------------------------------
+# Helper: Fetch Calendar Data
+# ---------------------------------------------------------
+@st.cache_data(ttl=300)
+def fetch_calendar_data():
+    url = "https://nodedata.forexfactory.com/forex_factory_calendar.json"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    try:
+        res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 200:
+            return res.json()
+    except Exception as e:
+        st.error(f"Error connecting to live feed: {e}")
+    return []
+
+# ---------------------------------------------------------
+# Run Mode Setup
+# ---------------------------------------------------------
+mode = st.radio(
+    "Select Source Mode:",
+    ["⚡ Forex Factory (Live Data)", "✍️ Manual Input"],
+    horizontal=True
 )
-import os
-from google import genai
 
-# Streamlit Page Config
-st.set_page_config(page_title="Forex & Commodity Bias Calculator", page_icon="📈", layout="centered")
+actual_val, forecast_val, previous_val = None, None, None
+selected_currency = "USD"
 
-st.title("📈 Fundamental Analysis & Bias Engine")
-st.caption("Calculate market bias based on economic data deviations (Actual vs Forecast vs Previous).")
+if mode == "⚡ Forex Factory (Live Data)":
+    data = fetch_calendar_data()
+    
+    if data:
+        df = pd.DataFrame(data)
+        
+        # High Impact Filter
+        only_high_impact = st.checkbox("🔴 Show High-Impact (Red Folder) Events Only", value=True)
+        
+        if only_high_impact and 'impact' in df.columns:
+            df = df[df['impact'].str.lower() == 'high']
+            
+        # Currency Selector
+        currencies = sorted(df['country'].unique()) if 'country' in df.columns else []
+        if currencies:
+            selected_currency = st.selectbox("Select Currency:", currencies)
+            currency_df = df[df['country'] == selected_currency]
+            
+            if not currency_df.empty:
+                event_list = currency_df['title'].tolist()
+                selected_event = st.selectbox("Select Event:", event_list)
+                
+                # Fetch metrics for chosen event
+                event_row = currency_df[currency_df['title'] == selected_event].iloc[0]
+                actual_val = event_row.get('actual')
+                forecast_val = event_row.get('forecast')
+                previous_val = event_row.get('previous')
+                
+                # Display Metrics
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Actual", str(actual_val) if actual_val else "Pending")
+                col2.metric("Forecast", str(forecast_val) if forecast_val else "N/A")
+                col3.metric("Previous", str(previous_val) if previous_val else "N/A")
+            else:
+                st.warning(f"No events found for {selected_currency} under current filters.")
+    else:
+        st.warning("Unable to reach live stream. Switch to Manual Input.")
+
+else:
+    st.info("Input custom economic numbers manually below (leave blank if unavailable):")
+    selected_currency = st.text_input("Currency Symbol (e.g., USD, EUR):", "USD")
+    col1, col2, col3 = st.columns(3)
+    actual_val = col1.text_input("Actual Value", "")
+    forecast_val = col2.text_input("Forecast Value", "")
+    previous_val = col3.text_input("Previous Value", "")
+
+# ---------------------------------------------------------
+# Parser & Flexible Missing-Data Bias Logic
+# ---------------------------------------------------------
+def parse_number(val):
+    if not val or str(val).lower() in ["none", "n/a", "pending", ""]:
+        return None
+    cleaned = str(val).replace("%", "").replace("K", "").replace("M", "").replace("B", "").replace(",", "").strip()
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
 
 st.divider()
 
-# --- INPUT FORM ---
-with st.form("news_input_form"):
-    col1, col2 = st.columns(2)
-    with col1:
-        event_name = st.text_input("Event Name", value="Non-Farm Payrolls (NFP)")
-        asset_class = st.selectbox("Asset / Market", ["Currency (e.g., USD, EUR)", "Crude Oil / Energy"])
-    with col2:
-        indicator_type = st.selectbox(
-            "Indicator Metric Type", 
-            ["Standard (Higher is Bullish - GDP, NFP, CPI)", "Inverted (Lower is Bullish - Unemployment, Oil Inventories)"]
-        )
-        currency_pair = st.text_input("Target Pair/Asset", value="GBP/USD")
-
-    st.subheader("Numerical Data")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        previous = st.number_input("Previous", value=150.0)
-    with c2:
-        forecast = st.number_input("Forecast", value=180.0)
-    with c3:
-        actual = st.number_input("Actual", value=260.0)
-
-    submit_button = st.form_submit_button("Calculate Market Bias")
-
-# --- CALCULATION LOGIC ---
-if submit_button:
-    st.divider()
-    st.subheader("📊 Fundamental Calculation Results")
-
-    # 1. Calculate Deviation Percentage
-    if forecast != 0:
-        deviation_pct = ((actual - forecast) / abs(forecast)) * 100
-    else:
-        deviation_pct = 0.0
-
-    is_inverted = "Inverted" in indicator_type
-
-    # 2. Determine Raw Bias Direction
-    if actual == forecast:
-        bias = "NEUTRAL / PRICED IN"
-        color = "orange"
-    elif (actual > forecast and not is_inverted) or (actual < forecast and is_inverted):
-        bias = "BULLISH"
-        color = "green"
-    else:
-        bias = "BEARISH"
-        color = "red"
-
-    # Display Metrics on Screen
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Calculated Bias", bias)
-    m2.metric("Forecast Deviation", f"{deviation_pct:+.2f}%")
+if st.button("Calculate Market Bias", type="primary"):
+    act = parse_number(actual_val)
+    fc = parse_number(forecast_val)
+    prev = parse_number(previous_val)
     
-    # Warning Check for "Sell the News"
-    if (forecast > previous and actual > forecast) or (forecast < previous and actual < forecast):
-        st.warning("⚠️ **Context Warning:** Data beat expectations, but the forecast was already higher than previous. Watch for 'Sell the News' profit-taking reversals!")
+    st.subheader("Analysis & Market Bias Result:")
 
-    # --- AI COMMENTARY GENERATION (GOOGLE GEMINI) ---
-    st.subheader("🤖 AI Trade Analysis & Execution Plan")
+    # Scenario 1: Actual and Forecast both exist (Standard)
+    if act is not None and fc is not None:
+        if act > fc:
+            st.success(f"🟢 **BULLISH BIAS** for {selected_currency} — Actual release ({act}) came in higher than Forecast ({fc}).")
+        elif act < fc:
+            st.error(f"🔴 **BEARISH BIAS** for {selected_currency} — Actual release ({act}) came in lower than Forecast ({fc}).")
+        else:
+            st.warning(f"🟡 **NEUTRAL BIAS** for {selected_currency} — Actual release ({act}) matched Forecast ({fc}) exactly.")
 
-    # Access Gemini API Key securely from environment
-    api_key = os.getenv("GEMINI_API_KEY", "")
+    # Scenario 2: Actual is missing (Pending release), but Forecast and Previous exist
+    elif act is None and fc is not None and prev is not None:
+        st.info("ℹ️ **Actual value is pending release.** Calculating Market Expectation Bias (Forecast vs. Previous):")
+        if fc > prev:
+            st.success(f"🟢 **EXPECTED BULLISH BIAS** for {selected_currency} — Market expects growth (Forecast {fc} > Previous {prev}).")
+        elif fc < prev:
+            st.error(f"🔴 **EXPECTED BEARISH BIAS** for {selected_currency} — Market expects decline (Forecast {fc} < Previous {prev}).")
+        else:
+            st.warning(f"🟡 **EXPECTED NEUTRAL BIAS** for {selected_currency} — Forecast ({fc}) matches Previous ({prev}).")
 
-    if not api_key:
-        st.info("💡 Note: Set your `GEMINI_API_KEY` environment variable to enable AI trade commentary summaries.")
+    # Scenario 3: Forecast is missing, but Actual and Previous exist
+    elif act is not None and fc is None and prev is not None:
+        st.info("ℹ️ **No Forecast value provided.** Comparing Actual release against Previous data:")
+        if act > prev:
+            st.success(f"🟢 **BULLISH BIAS** for {selected_currency} — Actual release ({act}) improved over Previous ({prev}).")
+        elif act < prev:
+            st.error(f"🔴 **BEARISH BIAS** for {selected_currency} — Actual release ({act}) declined from Previous ({prev}).")
+        else:
+            st.warning(f"🟡 **NEUTRAL BIAS** for {selected_currency} — Actual release ({act}) matches Previous ({prev}).")
+
+    # Scenario 4: Insufficient Data
     else:
-        try:
-            client = genai.Client(api_key=api_key)
-            prompt = f"""
-            You are an expert Forex and Commodities Fundamental Analyst. 
-            Summarize the following economic release into a 3-bullet-point actionable trader commentary:
-            
-            - Event: {event_name}
-            - Asset Class: {asset_class}
-            - Target Pair: {currency_pair}
-            - Previous: {previous} | Forecast: {forecast} | Actual: {actual}
-            - Calculated Bias: {bias} (Deviation: {deviation_pct:.2f}%)
-            
-            Provide:
-            1. Brief economic context on why this actual figure creates a {bias} bias.
-            2. Recommended technical execution advice (mentioning the 15-30 minute rule).
-            3. Risk management warning.
-            """
-
-            with st.spinner("Generating AI Analysis..."):
-                response = client.models.generate_content(
-                    model='gemini-3.6-flash',
-                    contents=prompt
-                )
-                st.markdown(response.text)
-
-        except Exception as e:
-            st.error(f"Error connecting to Gemini API: {e}")
+        st.warning("⚠️ **Insufficient Data:** Please provide at least two metrics (e.g., Actual & Forecast, or Forecast & Previous) to compute a directional bias.")
